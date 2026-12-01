@@ -1,0 +1,43 @@
+{
+  "name": "Son Clave",
+  "category": "latin",
+  "time_signature": "4/4",
+  "bpm": 120,
+  "feel": "straight",
+  "swing_amount": 0.0,
+  "length_bars": 1,
+  "hits": [
+    {
+      "drum": "kick",
+      "position": 0.0,
+      "velocity": 1.0,
+      "accent": true
+    },
+    {
+      "drum": "kick",
+      "position": 0.75,
+      "velocity": 1.0,
+      "accent": false
+    },
+    {
+      "drum": "kick",
+      "position": 1.5,
+      "velocity": 1.0,
+      "accent": false
+    },
+    {
+      "drum": "kick",
+      "position": 2.25,
+      "velocity": 1.0,
+      "accent": false
+    },
+    {
+      "drum": "kick",
+      "position": 3.0,
+      "velocity": 1.0,
+      "accent": false
+    }
+  ],
+  "tags": [],
+  "description": ""
+}

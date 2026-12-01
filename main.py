@@ -58,6 +58,7 @@ from src.zone_detector import ZoneDetector
 from src.calibration import CalibrationSystem
 from src.ui_menu import UIMenu
 from src.reaper_connector import ReaperConnector, ConnectionType
+from src.drum_presets import PresetManager, PatternPlayer, DrumPattern, TimeSignature, Feel
 
 # Audio engine - try FluidSynth first, fallback to drum_machine
 USE_FLUIDSYNTH = True
@@ -197,6 +198,16 @@ def main():
         beatbox_detector.start_recording()
         print("[OK] Modalità Beatbox attivata")
 
+    # Inizializza Preset Manager e Pattern Player
+    preset_manager = PresetManager()
+    pattern_player = PatternPlayer(drum_machine=drum_machine, reaper_connector=reaper_connector)
+    
+    # Carica un pattern di default se disponibile
+    default_pattern = preset_manager.get_preset("Rock Basic")
+    if default_pattern:
+        pattern_player.load_pattern(default_pattern)
+        print(f"[OK] Pattern caricato: {default_pattern.name}")
+
     # Configura callback per il menu
     ui_menu.register_callback(
         "toggle_metronome",
@@ -243,9 +254,16 @@ def main():
     print("CONTROLLI:")
     print("  TAB     - Apri/Chiudi Menu")
     print("  ESC     - Esci dall'applicazione")
-    print("  C       - Calibrazione (nel menu)")
+    print("  C       - Calibrazione Pad (click sui pad)")
     print("  M       - Metronomo (nel menu)")
     print("  V       - Volume (nel menu)")
+    print("")
+    print("  PATTERN PRESETS:")
+    print("  SPAZIO  - Play/Pausa pattern")
+    print("  P       - Prossimo pattern")
+    print("  O       - Pattern precedente")
+    print("  L       - Toggle Loop")
+    print("  [ / ]   - BPM -5 / +5")
     print("=" * 60)
     print("\nAvvio applicazione...\n")
 
@@ -311,13 +329,73 @@ def main():
                     pad_calibrator.handle_key(key_pressed)
                 elif not ui_menu.is_active():
                     # Solo se il menu non è attivo
-                    pass
+                    if key_pressed == pygame.K_SPACE:
+                        # SPACE: Play/Pause pattern
+                        if pattern_player.is_playing:
+                            pattern_player.stop()
+                            print("[PAUSE] Pattern fermato")
+                        else:
+                            pattern_player.play(loop=True)
+                            print(f"[PLAY] Pattern: {pattern_player.current_pattern.name if pattern_player.current_pattern else 'Nessuno'}")
+                    elif key_pressed == pygame.K_p:
+                        # P: Prossimo pattern
+                        presets = preset_manager.list_presets()
+                        if presets:
+                            current_idx = 0
+                            if pattern_player.current_pattern:
+                                for i, p in enumerate(presets):
+                                    if p['name'] == pattern_player.current_pattern.name:
+                                        current_idx = i
+                                        break
+                            next_idx = (current_idx + 1) % len(presets)
+                            next_pattern = preset_manager.get_preset(presets[next_idx]['name'])
+                            if next_pattern:
+                                pattern_player.load_pattern(next_pattern)
+                                if pattern_player.is_playing:
+                                    pattern_player.play(loop=True)
+                                print(f"[NEXT] Pattern: {next_pattern.name} ({next_pattern.category})")
+                    elif key_pressed == pygame.K_o:
+                        # O: Pattern precedente
+                        presets = preset_manager.list_presets()
+                        if presets:
+                            current_idx = 0
+                            if pattern_player.current_pattern:
+                                for i, p in enumerate(presets):
+                                    if p['name'] == pattern_player.current_pattern.name:
+                                        current_idx = i
+                                        break
+                            prev_idx = (current_idx - 1) % len(presets)
+                            prev_pattern = preset_manager.get_preset(presets[prev_idx]['name'])
+                            if prev_pattern:
+                                pattern_player.load_pattern(prev_pattern)
+                                if pattern_player.is_playing:
+                                    pattern_player.play(loop=True)
+                                print(f"[PREV] Pattern: {prev_pattern.name} ({prev_pattern.category})")
+                    elif key_pressed == pygame.K_l:
+                        # L: Toggle loop
+                        pattern_player.loop = not pattern_player.loop
+                        print(f"[LOOP] {'Attivo' if pattern_player.loop else 'Disattivo'}")
+                    elif key_pressed == pygame.K_LEFTBRACKET:
+                        # [: BPM -5
+                        if pattern_player.current_pattern:
+                            new_bpm = max(40, pattern_player.current_pattern.bpm - 5)
+                            pattern_player.set_bpm(new_bpm)
+                            print(f"[BPM] {new_bpm}")
+                    elif key_pressed == pygame.K_RIGHTBRACKET:
+                        # ]: BPM +5
+                        if pattern_player.current_pattern:
+                            new_bpm = min(300, pattern_player.current_pattern.bpm + 5)
+                            pattern_player.set_bpm(new_bpm)
+                            print(f"[BPM] {new_bpm}")
                 else:
                     # Gestisci input nel menu
                     ui_menu.handle_key(key_pressed)
 
             # Aggiorna metronomo
             drum_machine.update_metronome()
+
+            # Aggiorna pattern player
+            pattern_player.update()
 
             # Ottieni frame dalla videocamera (solo se non in modalità beatbox)
             frame = None
@@ -343,7 +421,13 @@ def main():
                         beatbox_detector.get_statistics() if beatbox_detector else {}
                     )
                     video_overlay.draw_info(
-                        current_fps, stats.get("total_detections", 0)
+                        current_fps, stats.get("total_detections", 0),
+                        pattern_info={
+                            'name': pattern_player.current_pattern.name if pattern_player.current_pattern else 'Nessuno',
+                            'bpm': pattern_player.current_pattern.bpm if pattern_player.current_pattern else 0,
+                            'progress': pattern_player.get_progress(),
+                            'playing': pattern_player.is_playing
+                        }
                     )
                     pygame.display.flip()
 
@@ -472,7 +556,13 @@ def main():
                     if pad_calibrator.is_calibrating():
                         pad_calibrator.draw_calibration()
 
-                    video_overlay.draw_info(current_fps, len(active_zones))
+                    video_overlay.draw_info(current_fps, len(active_zones),
+                            pattern_info={
+                                'name': pattern_player.current_pattern.name if pattern_player.current_pattern else 'Nessuno',
+                                'bpm': pattern_player.current_pattern.bpm if pattern_player.current_pattern else 0,
+                                'progress': pattern_player.get_progress(),
+                                'playing': pattern_player.is_playing
+                            })
                     pygame.display.flip()
                 elif virtual_env:
                     # Modalità 3D tradizionale
@@ -488,7 +578,13 @@ def main():
                     video_overlay.clear()
                     video_overlay.update_frame(frame)
                     video_overlay.draw_all_pads(None, None)
-                    video_overlay.draw_info(current_fps, 0)
+                    video_overlay.draw_info(current_fps, 0,
+                            pattern_info={
+                                'name': pattern_player.current_pattern.name if pattern_player.current_pattern else 'Nessuno',
+                                'bpm': pattern_player.current_pattern.bpm if pattern_player.current_pattern else 0,
+                                'progress': pattern_player.get_progress(),
+                                'playing': pattern_player.is_playing
+                            })
                     pygame.display.flip()
                 elif virtual_env:
                     virtual_env.update(
@@ -522,6 +618,7 @@ def main():
     finally:
         # Cleanup
         print("\nChiusura applicazione...")
+        pattern_player.stop()
         motion_tracker.release()
         drum_machine.stop_all()
         if reaper_connector:

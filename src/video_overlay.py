@@ -186,27 +186,76 @@ class VideoOverlay:
                 pad_size = int(self.camera_width * 0.12)
                 self.draw_pad_overlay(drum_name, (x - pad_size // 2, y - pad_size // 2), (pad_size, pad_size))
     
-    def draw_info(self, fps: float, active_count: int):
+    def draw_info(self, fps: float, active_count: int, pattern_info: dict = None):
         """
         Disegna informazioni overlay
         
         Args:
             fps: FPS corrente
             active_count: Numero di pad attivi
+            pattern_info: Dizionario opzionale con info pattern (name, bpm, progress, playing)
         """
+        y = 10
+        
         # FPS
         fps_text = self.font_small.render(f"FPS: {fps:.1f}", True, (255, 255, 255))
         fps_bg = pygame.Surface((fps_text.get_width() + 4, fps_text.get_height() + 4), pygame.SRCALPHA)
         fps_bg.fill((0, 0, 0, 180))
-        self.screen.blit(fps_bg, (10, 10))
-        self.screen.blit(fps_text, (12, 12))
+        self.screen.blit(fps_bg, (10, y))
+        self.screen.blit(fps_text, (12, y + 2))
+        y += 25
         
         # Pad attivi
         active_text = self.font_small.render(f"Pad Attivi: {active_count}", True, (0, 255, 0))
         active_bg = pygame.Surface((active_text.get_width() + 4, active_text.get_height() + 4), pygame.SRCALPHA)
         active_bg.fill((0, 0, 0, 180))
-        self.screen.blit(active_bg, (10, 35))
-        self.screen.blit(active_text, (12, 37))
+        self.screen.blit(active_bg, (10, y))
+        self.screen.blit(active_text, (12, y + 2))
+        y += 25
+        
+        # Pattern info
+        if pattern_info:
+            if pattern_info.get('playing'):
+                status = "▶ PLAYING"
+                color = (0, 255, 0)
+            else:
+                status = "⏸ PAUSED"
+                color = (255, 255, 0)
+            
+            name = pattern_info.get('name', 'Nessuno')
+            bpm = pattern_info.get('bpm', 0)
+            progress = pattern_info.get('progress', 0)
+            
+            # Nome pattern
+            pattern_text = self.font_small.render(f"{status} {name} ({bpm} BPM)", True, color)
+            pattern_bg = pygame.Surface((pattern_text.get_width() + 4, pattern_text.get_height() + 4), pygame.SRCALPHA)
+            pattern_bg.fill((0, 0, 0, 180))
+            self.screen.blit(pattern_bg, (10, y))
+            self.screen.blit(pattern_text, (12, y + 2))
+            y += 25
+            
+            # Progress bar
+            if pattern_info.get('playing'):
+                bar_width = 150
+                bar_height = 6
+                bar_x = 10
+                bar_y = y + 2
+                
+                # Background
+                bar_bg = pygame.Surface((bar_width + 4, bar_height + 4), pygame.SRCALPHA)
+                bar_bg.fill((0, 0, 0, 180))
+                self.screen.blit(bar_bg, (bar_x - 2, bar_y - 2))
+                
+                # Border
+                pygame.draw.rect(self.screen, (100, 100, 100), (bar_x, bar_y, bar_width, bar_height), 1)
+                
+                # Progress fill
+                fill_width = int(bar_width * progress)
+                if fill_width > 0:
+                    fill_color = (0, 255, 0) if progress < 1.0 else (255, 255, 0)
+                    pygame.draw.rect(self.screen, fill_color, (bar_x, bar_y, fill_width, bar_height))
+                
+                y += bar_height + 10
     
     def clear(self):
         """Pulisce lo schermo"""

@@ -1,0 +1,85 @@
+{
+  "name": "My Custom Rock",
+  "category": "custom",
+  "time_signature": "4/4",
+  "bpm": 130,
+  "feel": "straight",
+  "swing_amount": 0.0,
+  "length_bars": 2,
+  "hits": [
+    {
+      "drum": "kick",
+      "position": 0,
+      "velocity": 1.0,
+      "accent": false
+    },
+    {
+      "drum": "hihat",
+      "position": 0,
+      "velocity": 1.0,
+      "accent": false
+    },
+    {
+      "drum": "hihat",
+      "position": 1,
+      "velocity": 1.0,
+      "accent": false
+    },
+    {
+      "drum": "snare",
+      "position": 2,
+      "velocity": 1.0,
+      "accent": false
+    },
+    {
+      "drum": "hihat",
+      "position": 2,
+      "velocity": 1.0,
+      "accent": false
+    },
+    {
+      "drum": "hihat",
+      "position": 3,
+      "velocity": 1.0,
+      "accent": false
+    },
+    {
+      "drum": "kick",
+      "position": 4,
+      "velocity": 1.0,
+      "accent": false
+    },
+    {
+      "drum": "hihat",
+      "position": 4,
+      "velocity": 1.0,
+      "accent": false
+    },
+    {
+      "drum": "hihat",
+      "position": 5,
+      "velocity": 1.0,
+      "accent": false
+    },
+    {
+      "drum": "snare",
+      "position": 6,
+      "velocity": 1.0,
+      "accent": false
+    },
+    {
+      "drum": "hihat",
+      "position": 6,
+      "velocity": 1.0,
+      "accent": false
+    },
+    {
+      "drum": "hihat",
+      "position": 7,
+      "velocity": 1.0,
+      "accent": false
+    }
+  ],
+  "tags": [],
+  "description": ""
+}
