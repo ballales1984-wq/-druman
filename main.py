@@ -59,6 +59,7 @@ from src.calibration import CalibrationSystem
 from src.ui_menu import UIMenu
 from src.reaper_connector import ReaperConnector, ConnectionType
 from src.drum_presets import PresetManager, PatternPlayer, DrumPattern, TimeSignature, Feel
+from src.midi_drum_library import MidiDrumLibrary, MidiPatternPlayer
 
 # Audio engine - try FluidSynth first, fallback to drum_machine
 USE_FLUIDSYNTH = True
@@ -202,6 +203,13 @@ def main():
     preset_manager = PresetManager()
     pattern_player = PatternPlayer(drum_machine=drum_machine, reaper_connector=reaper_connector)
     
+    # Inizializza MIDI Drum Library e Player
+    midi_library = MidiDrumLibrary("midi_library")
+    midi_player = MidiPatternPlayer(reaper_connector=reaper_connector, drum_machine=drum_machine)
+    
+    # Carica pattern MIDI esistenti dalla libreria
+    print(f"[OK] MIDI Library: {len(midi_library.patterns)} pattern in {len(midi_library.categories)} categorie")
+    
     # Carica un pattern di default se disponibile
     default_pattern = preset_manager.get_preset("Rock Basic")
     if default_pattern:
@@ -258,12 +266,21 @@ def main():
     print("  M       - Metronomo (nel menu)")
     print("  V       - Volume (nel menu)")
     print("")
-    print("  PATTERN PRESETS:")
+    print("  PATTERN PRESETS (built-in):")
     print("  SPAZIO  - Play/Pausa pattern")
     print("  P       - Prossimo pattern")
     print("  O       - Pattern precedente")
     print("  L       - Toggle Loop")
     print("  [ / ]   - BPM -5 / +5")
+    print("")
+    print("  MIDI LIBRARY (file MIDI importati):")
+    print("  I       - Importa file MIDI (apre dialogo)")
+    print("  SHIFT+SPAZIO - Play/Pausa pattern MIDI")
+    print("  N       - Prossimo pattern MIDI")
+    print("  B       - Pattern MIDI precedente")
+    print("  K       - Toggle Loop MIDI")
+    print("  , / .   - BPM -5 / +5 MIDI")
+    print("  E       - Export pattern MIDI a file")
     print("=" * 60)
     print("\nAvvio applicazione...\n")
 
@@ -387,6 +404,100 @@ def main():
                             new_bpm = min(300, pattern_player.current_pattern.bpm + 5)
                             pattern_player.set_bpm(new_bpm)
                             print(f"[BPM] {new_bpm}")
+                    # === MIDI LIBRARY CONTROLS ===
+                    elif key_pressed == pygame.K_i:
+                        # I: Importa file MIDI da directory
+                        import tkinter as tk
+                        from tkinter import filedialog
+                        root = tk.Tk()
+                        root.withdraw()
+                        filepath = filedialog.askopenfilename(
+                            title="Seleziona file MIDI",
+                            filetypes=[("MIDI files", "*.mid *.midi *.MID *.MIDI"), ("All files", "*.*")]
+                        )
+                        root.destroy()
+                        if filepath:
+                            pattern = midi_library.import_midi_file(filepath, 'imported')
+                            if pattern:
+                                midi_player.load_pattern(pattern)
+                                print(f"[MIDI] Importato: {pattern.name} ({len(pattern.hits)} colpi)")
+                    elif key_pressed == pygame.K_n:
+                        # N: Prossimo pattern MIDI
+                        midi_patterns = midi_library.list_patterns()
+                        if midi_patterns:
+                            current_idx = 0
+                            if midi_player.current_pattern:
+                                for i, p in enumerate(midi_patterns):
+                                    if p['name'] == midi_player.current_pattern.name:
+                                        current_idx = i
+                                        break
+                            next_idx = (current_idx + 1) % len(midi_patterns)
+                            next_pattern = midi_library.get_pattern(midi_patterns[next_idx]['name'])
+                            if next_pattern:
+                                midi_player.load_pattern(next_pattern)
+                                if midi_player.is_playing:
+                                    midi_player.play(loop=True)
+                                print(f"[MIDI NEXT] {next_pattern.name} ({midi_patterns[next_idx]['category']})")
+                    elif key_pressed == pygame.K_b:
+                        # B: Pattern MIDI precedente
+                        midi_patterns = midi_library.list_patterns()
+                        if midi_patterns:
+                            current_idx = 0
+                            if midi_player.current_pattern:
+                                for i, p in enumerate(midi_patterns):
+                                    if p['name'] == midi_player.current_pattern.name:
+                                        current_idx = i
+                                        break
+                            prev_idx = (current_idx - 1) % len(midi_patterns)
+                            prev_pattern = midi_library.get_pattern(midi_patterns[prev_idx]['name'])
+                            if prev_pattern:
+                                midi_player.load_pattern(prev_pattern)
+                                if midi_player.is_playing:
+                                    midi_player.play(loop=True)
+                                print(f"[MIDI PREV] {prev_pattern.name} ({midi_patterns[prev_idx]['category']})")
+                    elif key_pressed == pygame.K_k:
+                        # K: Toggle loop MIDI
+                        midi_player.loop = not midi_player.loop
+                        print(f"[MIDI LOOP] {'Attivo' if midi_player.loop else 'Disattivo'}")
+                    elif (key_pressed == pygame.K_SPACE and 
+                          pygame.key.get_mods() & pygame.KMOD_SHIFT):
+                        # SHIFT+SPACE: Play/Pausa pattern MIDI
+                        if midi_player.is_playing:
+                            midi_player.stop()
+                            print("[MIDI PAUSE] Pattern MIDI fermato")
+                        else:
+                            midi_player.play(loop=True)
+                            print(f"[MIDI PLAY] {midi_player.current_pattern.name if midi_player.current_pattern else 'Nessuno'}")
+                    elif key_pressed == pygame.K_COMMA:
+                        # ,: BPM -5 MIDI
+                        if midi_player.current_pattern:
+                            new_bpm = max(40, midi_player.current_pattern.bpm - 5)
+                            midi_player.current_pattern.bpm = new_bpm
+                            print(f"[MIDI BPM] {new_bpm}")
+                    elif key_pressed == pygame.K_PERIOD:
+                        # .: BPM +5 MIDI
+                        if midi_player.current_pattern:
+                            new_bpm = min(300, midi_player.current_pattern.bpm + 5)
+                            midi_player.current_pattern.bpm = new_bpm
+                            print(f"[MIDI BPM] {new_bpm}")
+                    elif key_pressed == pygame.K_e:
+                        # E: Export pattern MIDI corrente a file
+                        if midi_player.current_pattern:
+                            import tkinter as tk
+                            from tkinter import filedialog
+                            root = tk.Tk()
+                            root.withdraw()
+                            filepath = filedialog.asksaveasfilename(
+                                title="Salva pattern MIDI",
+                                defaultextension=".mid",
+                                filetypes=[("MIDI files", "*.mid"), ("All files", "*.*")]
+                            )
+                            root.destroy()
+                            if filepath:
+                                if midi_library.create_midi_file(midi_player.current_pattern.name, filepath):
+                                    print(f"[MIDI] Esportato: {filepath}")
+                                else:
+                                    print("[MIDI] Errore esportazione")
                 else:
                     # Gestisci input nel menu
                     ui_menu.handle_key(key_pressed)
@@ -394,8 +505,11 @@ def main():
             # Aggiorna metronomo
             drum_machine.update_metronome()
 
-            # Aggiorna pattern player
+            # Aggiorna pattern player (preset ritmici)
             pattern_player.update()
+
+            # Aggiorna MIDI pattern player (file MIDI importati)
+            midi_player.update()
 
             # Ottieni frame dalla videocamera (solo se non in modalità beatbox)
             frame = None
@@ -420,13 +534,36 @@ def main():
                     stats = (
                         beatbox_detector.get_statistics() if beatbox_detector else {}
                     )
+                    # Combina info preset pattern + MIDI pattern
+                    preset_name = pattern_player.current_pattern.name if pattern_player.current_pattern else 'Nessuno'
+                    preset_bpm = pattern_player.current_pattern.bpm if pattern_player.current_pattern else 0
+                    preset_progress = pattern_player.get_progress()
+                    preset_playing = pattern_player.is_playing
+                    
+                    midi_name = midi_player.current_pattern.name if midi_player.current_pattern else 'Nessuno'
+                    midi_bpm = midi_player.current_pattern.bpm if midi_player.current_pattern else 0
+                    midi_progress = midi_player.get_progress()
+                    midi_playing = midi_player.is_playing
+                    
+                    # Mostra quello attivo, o preset se entrambi fermi
+                    if midi_playing:
+                        active_name, active_bpm, active_progress, active_playing = midi_name, midi_bpm, midi_progress, midi_playing
+                        source = "MIDI"
+                    elif preset_playing:
+                        active_name, active_bpm, active_progress, active_playing = preset_name, preset_bpm, preset_progress, preset_playing
+                        source = "PRESET"
+                    else:
+                        active_name, active_bpm, active_progress, active_playing = preset_name, preset_bpm, preset_progress, preset_playing
+                        source = "PRESET"
+                    
                     video_overlay.draw_info(
                         current_fps, stats.get("total_detections", 0),
                         pattern_info={
-                            'name': pattern_player.current_pattern.name if pattern_player.current_pattern else 'Nessuno',
-                            'bpm': pattern_player.current_pattern.bpm if pattern_player.current_pattern else 0,
-                            'progress': pattern_player.get_progress(),
-                            'playing': pattern_player.is_playing
+                            'name': active_name,
+                            'bpm': active_bpm,
+                            'progress': active_progress,
+                            'playing': active_playing,
+                            'source': source
                         }
                     )
                     pygame.display.flip()
@@ -558,10 +695,11 @@ def main():
 
                     video_overlay.draw_info(current_fps, len(active_zones),
                             pattern_info={
-                                'name': pattern_player.current_pattern.name if pattern_player.current_pattern else 'Nessuno',
-                                'bpm': pattern_player.current_pattern.bpm if pattern_player.current_pattern else 0,
-                                'progress': pattern_player.get_progress(),
-                                'playing': pattern_player.is_playing
+                                'name': midi_player.current_pattern.name if midi_player.is_playing and midi_player.current_pattern else (pattern_player.current_pattern.name if pattern_player.current_pattern else 'Nessuno'),
+                                'bpm': midi_player.current_pattern.bpm if midi_player.is_playing and midi_player.current_pattern else (pattern_player.current_pattern.bpm if pattern_player.current_pattern else 0),
+                                'progress': midi_player.get_progress() if midi_player.is_playing else pattern_player.get_progress(),
+                                'playing': midi_player.is_playing or pattern_player.is_playing,
+                                'source': 'MIDI' if midi_player.is_playing else 'PRESET'
                             })
                     pygame.display.flip()
                 elif virtual_env:
@@ -580,10 +718,11 @@ def main():
                     video_overlay.draw_all_pads(None, None)
                     video_overlay.draw_info(current_fps, 0,
                             pattern_info={
-                                'name': pattern_player.current_pattern.name if pattern_player.current_pattern else 'Nessuno',
-                                'bpm': pattern_player.current_pattern.bpm if pattern_player.current_pattern else 0,
-                                'progress': pattern_player.get_progress(),
-                                'playing': pattern_player.is_playing
+                                'name': midi_player.current_pattern.name if midi_player.is_playing and midi_player.current_pattern else (pattern_player.current_pattern.name if pattern_player.current_pattern else 'Nessuno'),
+                                'bpm': midi_player.current_pattern.bpm if midi_player.is_playing and midi_player.current_pattern else (pattern_player.current_pattern.bpm if pattern_player.current_pattern else 0),
+                                'progress': midi_player.get_progress() if midi_player.is_playing else pattern_player.get_progress(),
+                                'playing': midi_player.is_playing or pattern_player.is_playing,
+                                'source': 'MIDI' if midi_player.is_playing else 'PRESET'
                             })
                     pygame.display.flip()
                 elif virtual_env:
@@ -619,6 +758,7 @@ def main():
         # Cleanup
         print("\nChiusura applicazione...")
         pattern_player.stop()
+        midi_player.stop()
         motion_tracker.release()
         drum_machine.stop_all()
         if reaper_connector:
