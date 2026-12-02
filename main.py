@@ -289,7 +289,6 @@ def main():
     frame_count = 0
     last_fps_time = time.time()
     current_fps = 0.0
-    calibration_requested = False
 
     # Stato per migliorare il tracking
     use_calibration = False
@@ -297,6 +296,7 @@ def main():
     try:
         while running:
             # Controlla eventi
+            all_events = []
             if virtual_env:
                 continue_running, key_pressed = virtual_env.check_events()
             else:
@@ -346,7 +346,17 @@ def main():
                     pad_calibrator.handle_key(key_pressed)
                 elif not ui_menu.is_active():
                     # Solo se il menu non è attivo
-                    if key_pressed == pygame.K_SPACE:
+                    mods = pygame.key.get_mods()
+                    is_shift_space = key_pressed == pygame.K_SPACE and bool(mods & pygame.KMOD_SHIFT)
+                    if is_shift_space:
+                        # SHIFT+SPACE: Play/Pausa pattern MIDI
+                        if midi_player.is_playing:
+                            midi_player.stop()
+                            print("[MIDI PAUSE] Pattern MIDI fermato")
+                        else:
+                            midi_player.play(loop=True)
+                            print(f"[MIDI PLAY] {midi_player.current_pattern.name if midi_player.current_pattern else 'Nessuno'}")
+                    elif key_pressed == pygame.K_SPACE:
                         # SPACE: Play/Pause pattern
                         if pattern_player.is_playing:
                             pattern_player.stop()
@@ -459,15 +469,6 @@ def main():
                         # K: Toggle loop MIDI
                         midi_player.loop = not midi_player.loop
                         print(f"[MIDI LOOP] {'Attivo' if midi_player.loop else 'Disattivo'}")
-                    elif (key_pressed == pygame.K_SPACE and 
-                          pygame.key.get_mods() & pygame.KMOD_SHIFT):
-                        # SHIFT+SPACE: Play/Pausa pattern MIDI
-                        if midi_player.is_playing:
-                            midi_player.stop()
-                            print("[MIDI PAUSE] Pattern MIDI fermato")
-                        else:
-                            midi_player.play(loop=True)
-                            print(f"[MIDI PLAY] {midi_player.current_pattern.name if midi_player.current_pattern else 'Nessuno'}")
                     elif key_pressed == pygame.K_COMMA:
                         # ,: BPM -5 MIDI
                         if midi_player.current_pattern:
@@ -587,36 +588,8 @@ def main():
                         )
                     key_points = normalized_key_points
 
-                # Calcola velocità per tutte le articolazioni
-                # FIX: usa un timestamp comune per evitare dt quasi zero
-                current_time = time.time()
-
-                # Prima calcola tutte le velocità con lo stesso dt
-                velocities = {}
-                for limb in [
-                    "left_wrist",
-                    "right_wrist",
-                    "left_knee",
-                    "right_knee",
-                    "left_ankle",
-                    "right_ankle",
-                ]:
-                    if limb in key_points and limb in motion_tracker.last_positions:
-                        dt = current_time - motion_tracker.last_time
-                        if dt > 0:
-                            velocities[limb] = motion_tracker.calculate_velocity(
-                                key_points[limb],
-                                motion_tracker.last_positions[limb],
-                                dt,
-                            )
-                        else:
-                            velocities[limb] = 0.0
-                    else:
-                        velocities[limb] = 0.0
-                    motion_tracker.last_positions[limb] = key_points[limb]
-
-                # Aggiorna timestamp alla fine
-                motion_tracker.last_time = current_time
+                # Calcola velocità usando motion_tracker (tutti gli arti)
+                velocities = motion_tracker.get_all_velocities(key_points)
 
                 # Rileva i colpi
                 hit_zones = zone_detector.detect_hits(key_points, velocities)
@@ -637,7 +610,6 @@ def main():
                                 )
                                 # Combina con velocità di movimento
                                 velocity = max(velocity, velocities.get(foot, 0) * 0.5)
-                                break
                     else:
                         # Per gli altri, usa la velocità del polso
                         for hand in ["left_wrist", "right_wrist"]:
